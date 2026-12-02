@@ -16,7 +16,8 @@ from utils import (
     clean_doi, HalCollImporter, merge_duplicates_by_doi, openalex_works_to_df,
     fetch_crossref_authors_parallel, check_df, enrich_w_upw_parallel,
     add_permissions_parallel, deduce_todo, normalize_name, get_initial_form,
-    get_secret, OPENALEX_KEY_URL
+    get_secret, OPENALEX_KEY_URL, dataframe_to_csv_bytes, dataframe_to_xlsx_bytes,
+    render_download_buttons
 )
 
 MAX_ITEMS_PER_SOURCE = 10000
@@ -67,8 +68,9 @@ def run_and_store(collection, openalex_institution_id, pubmed_query, scopus_lab_
     results = {
         'collection': collection,
         'df': final_df,
-        'csv': final_df.to_csv(index=False, encoding='utf-8-sig').encode('utf-8-sig'),
-        'filename': f"c2LabHAL_resultats_{filename_coll_part}_{start_year}-{end_year}.csv",
+        'csv': dataframe_to_csv_bytes(final_df),
+        'xlsx': dataframe_to_xlsx_bytes(final_df),
+        'filename': f"c2LabHAL_resultats_{filename_coll_part}_{start_year}-{end_year}",
     }
     st.session_state[RESULTS_STATE_KEY] = results
     return results
@@ -341,14 +343,9 @@ def render_results(results, show_charts=True):
     if final_df.empty:
         return
 
-    st.download_button(
-        label="📥 Télécharger les résultats en CSV",
-        data=results['csv'],
-        file_name=results['filename'],
-        mime="text/csv"
-    )
+    render_download_buttons(results['csv'], results['xlsx'], results['filename'])
     st.info("""
-    **Si vous utilisez Excel, en cas de problème de lecture du fichier .csv :**
+    **Le fichier .xlsx s'ouvre directement dans Excel ou LibreOffice. Si vous préférez le .csv et rencontrez un problème de lecture dans Excel :**
     Utilisez l'assistant d'importation de texte d'Excel.
     - **Ouvrez Excel** et créez une nouvelle feuille de calcul vierge.
     - Allez dans l'onglet **Données** (Data).

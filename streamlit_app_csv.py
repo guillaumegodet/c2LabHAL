@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-import io
 
 # Importer les fonctions nécessaires depuis utils.py
 from utils import (
@@ -8,9 +7,13 @@ from utils import (
     enrich_w_upw_parallel,
     add_permissions_parallel,
     deduce_todo,
+    dataframe_to_csv_bytes, dataframe_to_xlsx_bytes, render_download_buttons,
     # normalise, # Utilisé indirectement via HalCollImporter et check_df
     HalCollImporter
 )
+
+CSV_RESULTS_STATE_KEY = "c2labhal_csv_results"
+
 
 # Fonction pour ajouter le menu de navigation dans la barre latérale (spécifique à cette app)
 def add_sidebar_menu():
@@ -130,23 +133,20 @@ def main():
     progress_text_area_main_csv = st.empty()
 
     if st.button("🚀 Lancer le traitement du CSV"):
+        st.session_state.pop(CSV_RESULTS_STATE_KEY, None)
         if uploaded_file and collection_a_chercher_csv:
             progress_text_area_main_csv.info("Traitement du fichier CSV en cours...")
             processed_df_csv = process_csv(uploaded_file, collection_a_chercher_csv, start_year_coll_csv, end_year_coll_csv, progress_bar_main_csv, progress_text_area_main_csv)
             
             if processed_df_csv is not None and not processed_df_csv.empty:
-                st.dataframe(processed_df_csv)
-                csv_export_data = processed_df_csv.to_csv(index=False, encoding='utf-8-sig')
-                
                 filename_coll_part_csv = str(collection_a_chercher_csv).replace(" ", "_")
-                output_filename_csv = f"c2LabHAL_resultats_CSV_{filename_coll_part_csv}.csv"
-                
-                st.download_button(
-                    label="📥 Télécharger le CSV enrichi",
-                    data=csv_export_data,
-                    file_name=output_filename_csv,
-                    mime="text/csv"
-                )
+                # Résultats gardés en session : ils restent affichés après un clic sur un bouton de téléchargement.
+                st.session_state[CSV_RESULTS_STATE_KEY] = {
+                    'df': processed_df_csv,
+                    'csv': dataframe_to_csv_bytes(processed_df_csv),
+                    'xlsx': dataframe_to_xlsx_bytes(processed_df_csv),
+                    'filename': f"c2LabHAL_resultats_CSV_{filename_coll_part_csv}",
+                }
                 progress_text_area_main_csv.success("🎉 Traitement terminé avec succès !")
             elif processed_df_csv is not None and processed_df_csv.empty:
                 st.warning("Le traitement n'a produit aucun résultat. Vérifiez le contenu de votre fichier CSV et les paramètres.")
@@ -162,6 +162,11 @@ def main():
             st.error("Veuillez spécifier un code de collection HAL à comparer.")
             progress_text_area_main_csv.empty()
             progress_bar_main_csv.progress(0)
+
+    results_csv = st.session_state.get(CSV_RESULTS_STATE_KEY)
+    if results_csv:
+        st.dataframe(results_csv['df'])
+        render_download_buttons(results_csv['csv'], results_csv['xlsx'], results_csv['filename'])
 
 if __name__ == "__main__":
     main()

@@ -1,5 +1,6 @@
 import os
 import time
+from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher, get_close_matches
 
@@ -1413,6 +1414,100 @@ class HalCollImporter:
             df_collection_hal['nti'] = ""
 
         return df_collection_hal
+
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+# Caractères de contrôle refusés par le format xlsx (openpyxl lève une erreur s'il en rencontre).
+_XLSX_ILLEGAL_CHARS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
+_XLSX_MAX_CELL_LENGTH = 32767
+
+
+def dataframe_to_csv_bytes(df):
+    """CSV en UTF-8 avec BOM, pour qu'Excel reconnaisse directement les accents."""
+    return df.to_csv(index=False).encode('utf-8-sig')
+
+
+def dataframe_to_xlsx_bytes(df, sheet_name="Résultats"):
+    """
+    Classeur Excel (.xlsx) : en-têtes en gras et figés, filtres automatiques et largeurs
+    de colonnes ajustées. Les valeurs sont écrites comme du texte ou des nombres, jamais
+    comme des formules (un titre commençant par « = » reste un titre).
+    """
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    def _cell_value(value):
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return None if value != value else value  # NaN -> cellule vide
+        try:
+            if pd.isna(value):
+                return None
+        except (TypeError, ValueError):
+            pass
+        if hasattr(value, 'item') and not isinstance(value, str):
+            try:
+                return _cell_value(value.item())  # types numpy
+            except (ValueError, AttributeError):
+                pass
+        text = _XLSX_ILLEGAL_CHARS.sub('', str(value))
+        return text[:_XLSX_MAX_CELL_LENGTH]
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = sheet_name[:31]
+
+    columns = [str(col) for col in df.columns]
+    sheet.append(columns)
+    widths = [len(col) for col in columns]
+    for row in df.itertuples(index=False, name=None):
+        values = [_cell_value(v) for v in row]
+        sheet.append(values)
+        for col_index, value in enumerate(values):
+            if value is not None:
+                widths[col_index] = max(widths[col_index], len(str(value)))
+    # Une cellule texte commençant par « = » serait interprétée comme une formule.
+    for row_cells in sheet.iter_rows(min_row=2):
+        for cell in row_cells:
+            if cell.data_type == 'f':
+                cell.data_type = 's'
+
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill("solid", fgColor="1F4E78")
+    for cell in sheet[1]:
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = Alignment(vertical="center")
+    for col_index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(col_index)].width = max(10, min(width + 2, 60))
+    sheet.freeze_panes = "A2"
+    if columns:
+        sheet.auto_filter.ref = sheet.dimensions
+
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def render_download_buttons(csv_bytes, xlsx_bytes, base_filename, label_suffix="", key_prefix="download"):
+    """Boutons de téléchargement Excel et CSV côte à côte."""
+    col_xlsx, col_csv = st.columns(2)
+    with col_xlsx:
+        st.download_button(
+            label=f"📥 Télécharger en Excel (.xlsx){label_suffix}",
+            data=xlsx_bytes, file_name=f"{base_filename}.xlsx", mime=XLSX_MIME,
+            key=f"{key_prefix}_xlsx"
+        )
+    with col_csv:
+        st.download_button(
+            label=f"📥 Télécharger en CSV{label_suffix}",
+            data=csv_bytes, file_name=f"{base_filename}.csv", mime="text/csv",
+            key=f"{key_prefix}_csv"
+        )
 
 
 def merge_rows_with_sources(grouped_data):
