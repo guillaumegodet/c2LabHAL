@@ -168,7 +168,7 @@ def add_sidebar_menu():
     st.sidebar.header("Autres applications c2LabHAL")
     st.sidebar.markdown("📖 [c2LabHAL - Application Principale](https://c2labhal.streamlit.app/)")
     st.sidebar.markdown("📄 [c2LabHAL version CSV](https://c2labhal-csv.streamlit.app/)")
-    st.sidebar.markdown("🔗 [Alignez une liste de chercheurs avec IdRef et HAL](https://c2labhal-auteurs.streamlit.app/)")
+    st.sidebar.markdown("🔗 [Alignez les identifiants de vos chercheurs (IdRef, IdHAL, ORCID)](https://c2labhal-auteurs.streamlit.app/)")
 
 
     st.sidebar.markdown("---")

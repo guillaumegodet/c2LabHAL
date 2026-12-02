@@ -8,7 +8,7 @@ import streamlit as st
 import author_alignment as align
 from utils import dataframe_to_xlsx_bytes, XLSX_MIME
 
-st.set_page_config(page_title="Alignement Annuaire de chercheurs ↔ IdRef ↔ Collection HAL", layout="wide")
+st.set_page_config(page_title="Alignement des identifiants chercheurs : IdRef, HAL, ORCID", layout="wide")
 
 RESULTS_STATE_KEY = "c2labhal_auteurs_results"
 NONE_OPTION = "(aucune)"
@@ -18,12 +18,13 @@ def add_sidebar_menu():
     st.sidebar.header("À propos")
     st.sidebar.info(
         """
-        **c2LabHAL - Alignement IdRef ↔ HAL**
+        **c2LabHAL - Alignement des identifiants chercheurs**
 
-        Cet outil permet :
-        - de rechercher les notices IdRef des auteurs d’un fichier,
-        - d’extraire les personnes HAL (et toutes leurs formes auteur) de structures de recherche,
-        - de rapprocher les deux sources et de signaler les identifiants manquants ou contradictoires.
+        À partir d’un annuaire de chercheurs et/ou de structures HAL, cet outil :
+        - retrouve la notice IdRef de chaque personne,
+        - retrouve sa personne HAL (IdHAL et formes auteur),
+        - croise les ORCID, IdRef et IdHAL connus de part et d’autre pour confirmer les correspondances,
+        - signale les identifiants manquants ou contradictoires et ce qu’il reste à corriger.
         """
     )
     st.sidebar.markdown("---")
@@ -178,7 +179,13 @@ def render_results(results):
 
 add_sidebar_menu()
 
-st.title("🔗 Alignement Annuaire de chercheurs ↔ IdRef ↔ HAL")
+st.title("🔗 Alignement des identifiants chercheurs")
+st.subheader("Annuaire de chercheurs ↔ IdRef ↔ HAL (IdHAL) ↔ ORCID")
+st.caption(
+    "Fournissez un fichier de chercheurs, des structures HAL, ou les deux. Pour chaque personne, l'outil cherche "
+    "sa notice IdRef et sa personne HAL, vérifie que leurs ORCID, IdRef et IdHAL concordent, "
+    "puis liste les alertes et les actions à mener."
+)
 
 uploaded_file = st.file_uploader(
     '📄 Fichier auteurs. Doit contenir au moins une colonne "Nom" et une colonne "Prénom"',
