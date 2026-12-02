@@ -1,10 +1,11 @@
 streamlit
 pandas
 requests
-metapub
-regex 
-unidecode 
-langdetect
+regex
+unidecode
+rapidfuzz
+tqdm
+altair
 plotly
 beautifulsoup4
 lxml
