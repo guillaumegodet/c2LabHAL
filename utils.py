@@ -1427,45 +1427,36 @@ def dataframe_to_csv_bytes(df):
     return df.to_csv(index=False).encode('utf-8-sig')
 
 
-def dataframe_to_xlsx_bytes(df, sheet_name="Résultats"):
-    """
-    Classeur Excel (.xlsx) : en-têtes en gras et figés, filtres automatiques et largeurs
-    de colonnes ajustées. Les valeurs sont écrites comme du texte ou des nombres, jamais
-    comme des formules (un titre commençant par « = » reste un titre).
-    """
-    from openpyxl import Workbook
+def _xlsx_cell_value(value):
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return None if value != value else value  # NaN -> cellule vide
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if hasattr(value, 'item') and not isinstance(value, str):
+        try:
+            return _xlsx_cell_value(value.item())  # types numpy
+        except (ValueError, AttributeError):
+            pass
+    text = _XLSX_ILLEGAL_CHARS.sub('', str(value))
+    return text[:_XLSX_MAX_CELL_LENGTH]
+
+
+def _write_xlsx_sheet(sheet, df):
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
-
-    def _cell_value(value):
-        if value is None:
-            return None
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, (int, float)):
-            return None if value != value else value  # NaN -> cellule vide
-        try:
-            if pd.isna(value):
-                return None
-        except (TypeError, ValueError):
-            pass
-        if hasattr(value, 'item') and not isinstance(value, str):
-            try:
-                return _cell_value(value.item())  # types numpy
-            except (ValueError, AttributeError):
-                pass
-        text = _XLSX_ILLEGAL_CHARS.sub('', str(value))
-        return text[:_XLSX_MAX_CELL_LENGTH]
-
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = sheet_name[:31]
 
     columns = [str(col) for col in df.columns]
     sheet.append(columns)
     widths = [len(col) for col in columns]
     for row in df.itertuples(index=False, name=None):
-        values = [_cell_value(v) for v in row]
+        values = [_xlsx_cell_value(v) for v in row]
         sheet.append(values)
         for col_index, value in enumerate(values):
             if value is not None:
@@ -1487,6 +1478,23 @@ def dataframe_to_xlsx_bytes(df, sheet_name="Résultats"):
     sheet.freeze_panes = "A2"
     if columns:
         sheet.auto_filter.ref = sheet.dimensions
+
+
+def dataframe_to_xlsx_bytes(df, sheet_name="Résultats"):
+    """
+    Classeur Excel (.xlsx) : en-têtes en gras et figés, filtres automatiques et largeurs
+    de colonnes ajustées. Les valeurs sont écrites comme du texte ou des nombres, jamais
+    comme des formules (un titre commençant par « = » reste un titre).
+    `df` peut être un DataFrame (une feuille nommée `sheet_name`) ou un dictionnaire
+    {nom de feuille: DataFrame} pour un classeur à plusieurs feuilles.
+    """
+    from openpyxl import Workbook
+
+    sheets = df if isinstance(df, dict) else {sheet_name: df}
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    for name, sheet_df in sheets.items():
+        _write_xlsx_sheet(workbook.create_sheet(str(name)[:31]), sheet_df)
 
     buffer = BytesIO()
     workbook.save(buffer)
